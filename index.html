@@ -1,0 +1,552 @@
+<!DOCTYPE html>
+<html lang="ja">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>3D Perspective Visualizer</title>
+    <style>
+        :root {
+            --bg: #ffffff;
+            --panel-bg: #fdfdfd;
+            --text: #111111;
+            --border: #333333;
+            --accent: #000000;
+            --muted: #888888;
+            --font: 'Courier New', Consolas, monospace;
+        }
+
+        body,
+        html {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: var(--bg);
+            touch-action: none;
+            font-family: var(--font);
+            color: var(--text);
+        }
+
+        canvas {
+            display: block;
+            cursor: crosshair;
+        }
+
+        #ui-toggle {
+            position: absolute;
+            top: 15px;
+            left: 15px;
+            z-index: 20;
+            background: var(--bg);
+            border: 2px solid var(--border);
+            width: 40px;
+            height: 40px;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: bold;
+            font-size: 20px;
+            transition: 0.2s;
+        }
+
+        #sidebar {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 320px;
+            height: 100vh;
+            background: var(--panel-bg);
+            border-right: 2px solid var(--border);
+            z-index: 10;
+            transform: translateX(0);
+            transition: transform 0.3s ease;
+            display: flex;
+            flex-direction: column;
+            overflow-y: auto;
+            box-shadow: 5px 0 15px rgba(0, 0, 0, 0.05);
+        }
+
+        #sidebar.collapsed {
+            transform: translateX(-100%);
+        }
+
+        .panel-header {
+            padding: 25px 20px 15px 70px;
+            border-bottom: 2px solid var(--border);
+            font-weight: bold;
+            font-size: 14px;
+            text-transform: uppercase;
+        }
+
+        details summary {
+            padding: 12px 20px;
+            background: #f5f5f5;
+            font-weight: bold;
+            font-size: 13px;
+            text-transform: uppercase;
+            cursor: pointer;
+            user-select: none;
+            border-bottom: 1px solid #e0e0e0;
+            border-top: 1px solid #e0e0e0;
+        }
+
+        .section {
+            padding: 15px 20px;
+            border-bottom: 1px solid #eee;
+        }
+
+        .row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 8px;
+            font-size: 12px;
+        }
+
+        input[type="range"] {
+            width: 100%;
+            margin: 5px 0 15px 0;
+            cursor: pointer;
+            accent-color: var(--accent);
+        }
+
+        .checkbox-group {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            margin-top: 10px;
+        }
+
+        .checkbox-label {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            font-size: 11px;
+            cursor: pointer;
+        }
+
+        .btn {
+            background: #fff;
+            border: 1px solid var(--border);
+            padding: 6px 10px;
+            font-family: var(--font);
+            font-size: 11px;
+            cursor: pointer;
+            text-transform: uppercase;
+            transition: 0.2s;
+            font-weight: bold;
+        }
+
+        .btn:hover {
+            background: var(--text);
+            color: #fff;
+        }
+
+        .btn-group {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 15px;
+        }
+
+        .btn-group .btn {
+            flex: 1;
+        }
+
+        .btn-del {
+            background: #ff4444;
+            color: white;
+            border: none;
+            border-radius: 3px;
+            padding: 2px 6px;
+            font-size: 10px;
+            cursor: pointer;
+        }
+
+        .lib-item {
+            background: #fff;
+            border: 1px solid #ddd;
+            padding: 10px;
+            margin-bottom: 10px;
+            font-size: 11px;
+            border-radius: 4px;
+        }
+
+        .lib-item-header {
+            display: flex;
+            justify-content: space-between;
+            font-weight: bold;
+            align-items: center;
+        }
+
+        .type-badge {
+            background: #333;
+            color: #fff;
+            padding: 2px 5px;
+            border-radius: 3px;
+            font-size: 9px;
+            margin-right: 6px;
+        }
+
+        .slot-row {
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+            padding: 10px 0;
+            border-bottom: 1px dashed #ddd;
+        }
+
+        .slot-label {
+            font-size: 11px;
+            font-weight: bold;
+            color: var(--muted);
+        }
+
+        .slot-options {
+            display: flex;
+            gap: 6px;
+            overflow-x: auto;
+            padding-bottom: 6px;
+        }
+
+        .opt-btn {
+            background: #f8f8f8;
+            border: 1px solid #ccc;
+            padding: 6px 10px;
+            font-family: var(--font);
+            font-size: 11px;
+            cursor: pointer;
+            white-space: nowrap;
+            border-radius: 4px;
+        }
+
+        .opt-btn.active {
+            background: var(--text);
+            color: #fff;
+            border-color: var(--text);
+        }
+    </style>
+</head>
+
+<body>
+
+    <button id="ui-toggle">≡</button>
+
+    <div id="sidebar">
+        <div class="panel-header">Viewport Controls</div>
+
+        <div class="section">
+            <div class="row"><span>LENS</span><span id="fovVal">50</span></div>
+            <input type="range" id="fov" min="10" max="300" value="50">
+
+            <div class="row"><span>SPACING (Unit)</span><span id="spacingVal">200</span></div>
+            <input type="range" id="spacing" min="1" max="5000" value="200">
+
+            <div class="row"><span>COUNT</span><span id="countVal">10</span></div>
+            <input type="range" id="charCount" min="1" max="50" value="10">
+
+            <div class="row"><span>OPACITY</span><span id="opacityVal">1.0</span></div>
+            <input type="range" id="charOpacity" min="0.1" max="1.0" step="0.1" value="1.0">
+
+            <div class="checkbox-group">
+                <label class="checkbox-label"><input type="checkbox" id="showGroundGrid" checked> GROUND GRID (Tile:
+                    200)</label>
+                <label class="checkbox-label"><input type="checkbox" id="showCeilingGrid"> CEILING GRID (H: 600)</label>
+            </div>
+        </div>
+
+        <details open>
+            <summary>Characters (Library)</summary>
+            <div class="section">
+                <div class="btn-group">
+                    <button id="add-dummy-btn" class="btn">+ Dummy</button>
+                    <button id="add-img-btn" class="btn" onclick="document.getElementById('imageLoader').click()">+
+                        Image</button>
+                    <input type="file" id="imageLoader" accept="image/*" multiple style="display:none">
+                </div>
+                <div id="char-list"></div>
+            </div>
+        </details>
+
+        <details open>
+            <summary>Placement (Depth Slots)</summary>
+            <div class="section" id="placement-list"></div>
+        </details>
+    </div>
+
+    <canvas id="mainCanvas"></canvas>
+
+    <script>
+        const canvas = document.getElementById('mainCanvas');
+        const ctx = canvas.getContext('2d');
+
+        // State
+        let vpX, vpY, fixedFrontX, fixedFrontY;
+        let focalLengthMm = 50;
+        const sensorWidth = 36;
+        let charSpacing = 200;
+        let charCount = 10;
+        let globalOpacity = 1.0;
+        let showGroundGrid = true;
+        let showCeilingGrid = false;
+        const GRID_SIZE = 200; // 固定グリッドサイズ
+        const CEILING_HEIGHT = 600;
+
+        let charLib = [{ id: 0, type: 'dummy', height: 200, name: 'DMY 0' }];
+        let nextCharId = 1;
+        let slots = Array(50).fill(0);
+
+        const els = {
+            toggle: document.getElementById('ui-toggle'),
+            sidebar: document.getElementById('sidebar'),
+            fov: document.getElementById('fov'), fovVal: document.getElementById('fovVal'),
+            spacing: document.getElementById('spacing'), spacingVal: document.getElementById('spacingVal'),
+            count: document.getElementById('charCount'), countVal: document.getElementById('countVal'),
+            opacity: document.getElementById('charOpacity'), opacityVal: document.getElementById('opacityVal'),
+            groundGrid: document.getElementById('showGroundGrid'),
+            ceilingGrid: document.getElementById('showCeilingGrid'),
+            imageLoader: document.getElementById('imageLoader'),
+            addDummyBtn: document.getElementById('add-dummy-btn'),
+            charList: document.getElementById('char-list'),
+            placementList: document.getElementById('placement-list')
+        };
+
+        function init() {
+            resizeCanvas();
+            vpX = canvas.width / 2; vpY = canvas.height * 0.45;
+            fixedFrontX = canvas.width / 2; fixedFrontY = canvas.height * 0.6;
+            updateLibUI(); updatePlacementUI(); renderAll();
+        }
+
+        function resizeCanvas() {
+            // 前のサイズを保持（比率計算用）
+            const prevW = canvas.width;
+            const prevH = canvas.height;
+
+            // キャンバスサイズをウィンドウに合わせる
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+
+            if (prevW > 0 && prevH > 0) {
+                // ユーザーがドラッグして動かした消失点の位置を、新しい画面サイズに合わせて比率で維持
+                vpX = (vpX / prevW) * canvas.width;
+                vpY = (vpY / prevH) * canvas.height;
+            } else {
+                // 初回起動時のデフォルト位置
+                vpX = canvas.width / 2;
+                vpY = canvas.height * 0.45;
+            }
+
+            // 一番手前の配置
+            fixedFrontX = canvas.width / 2;
+            fixedFrontY = canvas.height * 0.7;
+
+            renderAll();
+        }
+
+        function getFocalLengthPx() { return canvas.width * (focalLengthMm / sensorWidth); }
+
+        function renderAll() {
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            const flPx = getFocalLengthPx();
+            const camX = vpX - fixedFrontX;
+            const camY = fixedFrontY - vpY;
+
+            // 1. Grids
+            if (showGroundGrid) drawPlaneGrid(flPx, camX, camY, 0, '#eeeeee');
+            if (showCeilingGrid) drawPlaneGrid(flPx, camX, camY, -CEILING_HEIGHT, '#f0f0f0');
+
+            // 2. Horizon Line
+            ctx.beginPath(); ctx.moveTo(0, vpY); ctx.lineTo(canvas.width, vpY);
+            ctx.strokeStyle = '#ff0000'; ctx.lineWidth = 1; ctx.stroke();
+
+            // ground line
+            ctx.beginPath(); ctx.moveTo(fixedFrontX, fixedFrontY); ctx.lineTo(vpX, vpY);
+            ctx.strokeStyle = '#888';
+            ctx.lineWidth = 1;
+            ctx.setLineDash([]);
+            ctx.stroke();
+
+            // 3. Perspective Guides for Heights
+            let uniqueHeights = [...new Set(charLib.map(c => c.height))].sort((a, b) => b - a);
+            uniqueHeights.forEach((h, idx) => {
+                let headFrontY = vpY - (h - camY);
+                ctx.setLineDash([4, 4]);
+                ctx.strokeStyle = idx === 0 ? '#888' : '#ccc';
+                ctx.globalAlpha = idx === 0 ? 1.0 : 0.4;
+                ctx.beginPath(); ctx.moveTo(fixedFrontX, headFrontY); ctx.lineTo(vpX, vpY); ctx.stroke();
+            });
+            ctx.setLineDash([]); ctx.globalAlpha = 1.0;
+
+            // 4. Characters (Back to Front)
+            for (let i = charCount - 1; i >= 0; i--) {
+                let z = i * charSpacing;
+                let zFromCam = flPx + z;
+                if (zFromCam <= 0) continue;
+
+                let scale = flPx / zFromCam;
+                let screenX = vpX - camX * scale;
+                let groundY = vpY + camY * scale;
+
+                let item = charLib.find(c => c.id === slots[i]) || charLib[0];
+                let headY = vpY - (item.height - camY) * scale;
+                let drawH = groundY - headY;
+
+                ctx.globalAlpha = globalOpacity;
+                if (item.type === 'image' && item.img) {
+                    let aspect = item.img.width / item.img.height;
+                    let drawW = drawH * aspect;
+                    ctx.drawImage(item.img, screenX - drawW / 2, headY, drawW, drawH);
+                } else {
+                    drawDummy(screenX, headY, drawH * 0.4, drawH);
+                }
+            }
+            ctx.globalAlpha = 1.0;
+
+            // Vanishing Point
+            ctx.beginPath(); ctx.arc(vpX, vpY, 4, 0, Math.PI * 2);
+            ctx.fillStyle = '#ff0000'; ctx.fill();
+        }
+
+        // 汎用的な平面グリッド描画 (地面・天井)
+        function drawPlaneGrid(flPx, camX, camY, planeYOffset, color) {
+            ctx.strokeStyle = color;
+            ctx.lineWidth = 1;
+
+            const relativePlaneY = camY + planeYOffset;
+
+            // 横線 (奥行き方向)
+            for (let z = 0; z <= 10000; z += GRID_SIZE) {
+                let scale = flPx / (flPx + z);
+                let y = vpY + relativePlaneY * scale;
+                // 画面外描画リミッター
+                if (Math.abs(y - vpY) < 1) continue;
+                ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(canvas.width, y); ctx.stroke();
+            }
+
+            // 縦線 (左右方向)
+            const gridRange = 20;
+            for (let x = -gridRange; x <= gridRange; x++) {
+                let worldX = x * GRID_SIZE;
+                let xStartNear = vpX + (worldX - camX) * (flPx / (flPx - flPx * 0.5)); // 手前
+                let yStartNear = vpY + relativePlaneY * (flPx / (flPx - flPx * 0.5));
+
+                ctx.beginPath();
+                ctx.moveTo(vpX, vpY); // 消失点から
+                ctx.lineTo(xStartNear, yStartNear); // 手前へ
+                ctx.stroke();
+            }
+        }
+
+        function drawDummy(x, y, w, h) {
+            ctx.fillStyle = '#ffffff'; ctx.strokeStyle = '#111'; ctx.lineWidth = 1.2;
+            ctx.fillRect(x - w / 2, y, w, h); ctx.strokeRect(x - w / 2, y, w, h);
+            let hSize = h * 0.15;
+            ctx.beginPath(); ctx.arc(x, y + hSize, hSize * 0.8, 0, Math.PI * 2);
+            ctx.fill(); ctx.stroke();
+            ctx.beginPath(); ctx.moveTo(x, y + hSize * 1.8); ctx.lineTo(x, y + h * 0.6);
+            ctx.lineTo(x - w * 0.2, y + h); ctx.moveTo(x, y + h * 0.6); ctx.lineTo(x + w * 0.2, y + h);
+            ctx.stroke();
+        }
+
+        // UI Helpers
+        function updateLibUI() {
+            els.charList.innerHTML = '';
+            charLib.forEach(item => {
+                const div = document.createElement('div');
+                div.className = 'lib-item';
+                div.innerHTML = `
+                    <div class="lib-item-header">
+                        <span><span class="type-badge">${item.type.toUpperCase()}</span>${item.name}</span>
+                        <button class="btn-del" onclick="deleteChar(${item.id})" ${charLib.length <= 1 ? 'disabled' : ''}>✖</button>
+                    </div>
+                    <div class="row" style="margin-top:10px"><span>HEIGHT</span><span>${item.height}</span></div>
+                    <input type="range" min="50" max="800" value="${item.height}" oninput="updateCharHeight(${item.id}, this.value)">
+                `;
+                els.charList.appendChild(div);
+            });
+        }
+
+        window.updateCharHeight = (id, val) => {
+            let item = charLib.find(c => c.id === id);
+            if (item) { item.height = parseInt(val); renderAll(); updateLibUI(); }
+        };
+
+        window.deleteChar = (id) => {
+            if (charLib.length <= 1) return;
+            charLib = charLib.filter(c => c.id !== id);
+            slots = slots.map(s => s === id ? charLib[0].id : s);
+            updateLibUI(); updatePlacementUI(); renderAll();
+        };
+
+        function updatePlacementUI() {
+            els.placementList.innerHTML = '';
+            for (let i = 0; i < charCount; i++) {
+                const row = document.createElement('div');
+                row.className = 'slot-row';
+                row.innerHTML = `<div class="slot-label">SLOT ${i + 1} (Z: ${i * charSpacing})</div>`;
+                const opts = document.createElement('div');
+                opts.className = 'slot-options';
+                charLib.forEach(c => {
+                    const btn = document.createElement('button');
+                    btn.className = `opt-btn ${slots[i] === c.id ? 'active' : ''}`;
+                    btn.innerText = c.name;
+                    btn.onclick = () => { slots[i] = c.id; updatePlacementUI(); renderAll(); };
+                    opts.appendChild(btn);
+                });
+                row.appendChild(opts);
+                els.placementList.appendChild(row);
+            }
+        }
+
+        // Events
+        els.fov.oninput = (e) => { focalLengthMm = e.target.value; els.fovVal.innerText = e.target.value ; renderAll(); };
+        els.spacing.oninput = (e) => { charSpacing = parseInt(e.target.value); els.spacingVal.innerText = e.target.value; updatePlacementUI(); renderAll(); };
+        els.count.oninput = (e) => { charCount = parseInt(e.target.value); els.countVal.innerText = e.target.value; updatePlacementUI(); renderAll(); };
+        els.opacity.oninput = (e) => { globalOpacity = e.target.value; els.opacityVal.innerText = e.target.value; renderAll(); };
+        els.groundGrid.onchange = (e) => { showGroundGrid = e.target.checked; renderAll(); };
+        els.ceilingGrid.onchange = (e) => { showCeilingGrid = e.target.checked; renderAll(); };
+        els.toggle.onclick = () => els.sidebar.classList.toggle('collapsed');
+
+        function handlePointer(e) {
+            if (e.target.closest('#sidebar') || e.target.closest('#ui-toggle')) return;
+            vpX = e.clientX || e.touches[0].clientX;
+            vpY = e.clientY || e.touches[0].clientY;
+            renderAll();
+        }
+        canvas.onmousedown = (e) => { canvas.onmousemove = handlePointer; handlePointer(e); };
+        window.onmouseup = () => canvas.onmousemove = null;
+        canvas.ontouchmove = (e) => handlePointer(e);
+
+        els.addDummyBtn.onclick = () => {
+            let id = nextCharId++;
+            charLib.push({ id, type: 'dummy', height: 200, name: 'DMY ' + id });
+            updateLibUI(); updatePlacementUI();
+        };
+
+        els.imageLoader.onchange = (e) => {
+            Array.from(e.target.files).forEach(file => {
+                const reader = new FileReader();
+                reader.onload = (ev) => {
+                    const img = new Image();
+                    img.onload = () => {
+                        let id = nextCharId++;
+                        charLib.push({ id, type: 'image', img, height: 200, name: 'IMG ' + id });
+                        updateLibUI(); updatePlacementUI(); renderAll();
+                    };
+                    img.src = ev.target.result;
+                };
+                reader.readAsDataURL(file);
+            });
+        };
+
+        init();
+        window.onresize = resizeCanvas;
+    </script>
+</body>
+
+</html>
